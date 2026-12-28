@@ -19,9 +19,10 @@ The following formulas specify the intended logic; use exact property names from
 Quest Log:
 - Progress: `if(prop("Target") > 0, max(0, prop("Actual") / prop("Target")), 0)`
 - Completion predicate: `prop("Status") == "Done" and prop("Target") > 0 and prop("Actual") >= prop("Target")`
-- Overdrive Bonus: `if(prop("Overdrive") and prop("Status") == "Done" and prop("Target") > 0 and prop("Actual") >= prop("Target"), min(0.2, max(0, prop("Progress") - 1)), 0)`
-- Earned EXP: if completion predicate, round(Base EXP × (1 + Overdrive Bonus × 1.5)), else 0.
-- Earned SP: same predicate, round(Base SP × (1 + Overdrive Bonus × 2.5)), else 0.
+- Overdrive Bonus: `if(prop("Overdrive") and prop("Status") == "Done" and prop("Target") > 0 and prop("Actual") >= prop("Target"), min(0.2, max(0, (prop("Actual") - prop("Target")) / prop("Target"))), 0)`
+- Earned EXP: if completion predicate, stableRound(Base EXP × (1 + Overdrive Bonus × 1.5)), else 0.
+- Earned SP: same predicate, stableRound(Base SP × (1 + Overdrive Bonus × 2.5)), else 0.
+- Stable rounding: `round(round(value * 1000000) / 1000000)` prevents binary floating-point drift around a half-integer. The Notion formula uses this expression inline.
 - Earned ATTRIBUTE: if completion predicate, base attribute XP, else 0.
 - Effective Date: `if(empty(prop("Date")), prop("Created"), prop("Date"))`.
 
