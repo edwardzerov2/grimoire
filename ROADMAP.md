@@ -5,12 +5,16 @@
 - [x] Create formulas, relations, rollups, rank ladder, initial rewards and achievements.
 - [x] Seed reusable quest catalog and execution templates.
 - [x] Build mobile-friendly daily and status views, calendar, domain, store and mastery views.
-- [x] Seed planned example week(s) without earned credit and keep test row detached.
+- [x] Seed all four pilot weeks without earned credit and keep test row detached. Verify 164 distinct planned rows and correct Player relations.
 - [ ] Verify evaluated formula values in actual Notion UI; connector confirms schema and relations but does not return numeric formula results.
-- [ ] Configure recurring templates or schedule a future month; connector does not expose repeat settings.
+- [ ] Configure recurring template schedules for future months via UI; pilot month is preplanned. Connector does not expose repeat settings.
 - [ ] Verify one real end-to-end completion after user starts.
 - [ ] Add safeguards for duplicate receipts, daily bonus, reward transactions and promotion sequence.
 - [ ] Validate monthly report against real completed records.
+
+## Reference tests
+
+Run `node --test tests/rules.test.mjs` (Node 18+). Four test groups cover completion, rounding, levels, SP and mastery. These test the reference implementation, not the live Notion formula engine.
 
 ## Expected regression cases
 | Scenario | EXP | SP |
