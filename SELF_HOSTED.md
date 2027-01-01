@@ -56,7 +56,7 @@ Choose a different compatible browser using `GRIMOIRE_BROWSER` (executable path/
 * GitHub Pages: localStorage, installable offline shell, no network backend.
 * Hosted: password login with HTTP-only session cookie, same-origin API and SQLite.
 * Each write is conditional on the last observed revision. Concurrent writes never silently overwrite one another. On conflict, export local data and choose "Usar servidor" to load the latest version; automatic merge is not implemented.
-* A local cache retains pending edits during a connection interruption; refresh/sync on reconnect. Theme remains device-local. A previously stored Pages demo is separate by origin; import is not implemented.
+* A local cache retains pending edits during a connection interruption; refresh/sync on reconnect. Theme remains device-local. To transfer an existing Pages demo to the server, export its JSON, sign in through a browser, and choose **Histórico → Importar**. Restore replaces missions, completion records and theme after confirmation. The server syncs the restored missions and records, and the theme remains device-local.
 * Existing prototype scoring is illustrative; official rules in DESIGN.md/ARCHITECTURE.md remain the source of truth. The server validates the shape of the state, but does not independently calculate quest rewards, rank promotions, or prevent a trusted single user from modifying values. This is not final game logic.
 * The server does not store or transmit any data to GitHub. GitHub Pages is for fictional/demo data only: projects on the same github.io origin share the browser storage boundary. Do not use sensitive records on a shared device: local cached data can remain after logout.
 

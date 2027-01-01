@@ -113,9 +113,10 @@
 </head>
 <body>
 <div class="shell">
-<aside class="sidebar"><button class="wordmark" data-tab="today"><span class="seal">☉</span><span class="brand">Grimoire<small>Magnum Opus</small></span></button><nav class="nav" id="desktopNav" aria-label="Navegação"></nav><div class="sidefoot"><button data-action="theme">◐ &nbsp; Alternar Helios / Luna</button><button data-action="export">↓ &nbsp; Exportar dados</button></div></aside>
+<aside class="sidebar"><button class="wordmark" data-tab="today"><span class="seal">☉</span><span class="brand">Grimoire<small>Magnum Opus</small></span></button><nav class="nav" id="desktopNav" aria-label="Navegação"></nav><div class="sidefoot"><button data-action="theme">◐ &nbsp; Alternar Helios / Luna</button><button data-action="export">↓ &nbsp; Exportar dados</button><button data-action="import">↑ &nbsp; Importar dados</button></div></aside>
 <main class="main"><div class="mobile-brand"><span class="seal">☉</span><span class="brand">Grimoire<small>Magnum Opus</small></span><button class="iconbtn" data-action="theme" aria-label="Alternar tema">☾</button></div><div id="view"></div></main>
 </div><nav class="bottomnav" id="mobileNav" aria-label="Navegação móvel"></nav>
+<input type="file" id="backupInput" accept=".json,application/json" hidden>
 <dialog class="dialog" id="missionDialog"><form id="missionForm"><h2>Nova missão</h2><label>Nome<input name="name" required maxlength="65" placeholder="Ex.: Revisar vocabulário"></label><div class="split"><label>Categoria<select name="category"><option>Estudo</option><option>Treino</option><option>Trabalho</option><option>Rotina</option><option>Projeto</option></select></label><label>Recompensa (SP)<input name="sp" type="number" min="1" max="100" value="15" required></label></div><div class="split"><label>Início<input name="start" type="time" value="18:00" required></label><label>Fim<input name="end" type="time" value="18:30" required></label></div><label>Atributo principal<select name="attribute"><option value="auto">Automático pela categoria</option><option value="GRT">GRT · Determinação</option><option value="RSN">RSN · Raciocínio</option><option value="ING">ING · Inventividade</option><option value="MOB">MOB · Mobilidade</option><option value="ORG">ORG · Organização</option><option value="ITR">ITR · Interação</option><option value="RES">RES · Resiliência</option><option value="ERU">ERU · Erudição</option></select></label><label>Repetição<select name="repeat"><option value="daily">Todos os dias</option><option value="weekday">Segunda a sexta</option><option value="sat">Sábado</option><option value="once">Somente hoje</option></select></label><div class="row"><button type="button" class="secondary" data-action="close">Cancelar</button><button type="submit" class="primary">Criar missão</button></div></form></dialog>
 <div id="toast" class="toast hide" role="status"></div>
 <script>
@@ -143,7 +144,85 @@ async function refreshRemote(discard=false){if(!hosted||syncBusy)return;syncBusy
 async function pushRemote(){if(!hosted||syncBusy||syncConflict||!syncReady||!syncMeta.dirty)return;syncBusy=true;let generation=syncEpoch;try{let result=await requestState('PUT',{revision:syncMeta.revision,state});syncMeta.revision=result.revision;syncMeta.dirty=generation!==syncEpoch;writeSync();updateSync(syncMeta.dirty?'Alterações pendentes':'Sincronizado · servidor')}catch(e){if(e.status===409){syncConflict=true;updateSync('Conflito · exporte antes de substituir')}else updateSync(e.status===401?'Sessão expirada · entre novamente':'Offline · alterações pendentes')}finally{syncBusy=false}if(syncMeta.dirty&&generation!==syncEpoch&&!syncConflict)void pushRemote()}
 
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const save=()=>{persistLocal();if(hosted){syncEpoch++;syncMeta.dirty=true;writeSync();updateSync('Alterações pendentes');void pushRemote()}};
+function queueSync(){
+  if(!hosted)return;
+  syncEpoch++;
+  syncMeta.dirty=true;
+  writeSync();
+  updateSync('Alterações pendentes');
+  void pushRemote();
+}
+const save=()=>{persistLocal();queueSync()};
+
+// Keep the backup format compatible with the server's state validator.
+const validBackup=(()=>{
+const categories=new Set(['Rotina','Treino','Trabalho','Estudo','Projeto']);
+const attributes=new Set(['GRT','RSN','ING','MOB','ORG','ITR','RES','ERU']);
+const idOk=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x)&&!Object.hasOwn(Object.prototype,x)&&x!=='prototype';
+const dateOk=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&!isNaN(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
+const timeOk=x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);
+const rewardOk=x=>Number.isInteger(x)&&x>=1&&x<=100;
+const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const nameOk=x=>typeof x==='string'&&x.trim().length>0&&x.length<=65;
+function validate(s){
+ if(!record(s)||!Array.isArray(s.missions)||s.missions.length>300||!record(s.logs)||!['dark','light'].includes(s.theme))return false;
+ const ids=new Set();
+ for(const m of s.missions){
+  if(!record(m)||!idOk(m.id)||ids.has(m.id)||!nameOk(m.name)||!categories.has(m.category)||!timeOk(m.start)||!timeOk(m.end)||m.end<=m.start||!rewardOk(m.sp)||!['daily','weekday','sat','once'].includes(m.repeat)||(m.repeat==='once'&&!dateOk(m.date))||(m.attribute!==undefined&&!attributes.has(m.attribute)))return false;
+  ids.add(m.id);
+ }
+ if(Object.keys(s.logs).length>4000)return false;
+ for(const [date,entries] of Object.entries(s.logs)){
+  if(!dateOk(date)||!record(entries)||Object.keys(entries).length>300)return false;
+  for(const [id,e] of Object.entries(entries))if(!idOk(id)||!record(e)||!nameOk(e.name)||!categories.has(e.category)||!rewardOk(e.sp)||(e.attribute!==undefined&&!attributes.has(e.attribute))||!Number.isSafeInteger(e.at)||e.at<0)return false;
+ }
+ return true;
+}
+return validate;
+})();
+const backupLimit=1024*1024;
+async function importBackup(event){
+  const input=event.currentTarget;
+  const file=input.files?.[0];
+  input.value='';
+  if(!file)return;
+  if(file.size>backupLimit){
+    notify('O arquivo de backup excede 1 MB.');
+    return;
+  }
+  let backup;
+  try{
+    const value=JSON.parse(await file.text());
+    if(!validBackup(value))throw new Error('Invalid backup');
+    backup={missions:value.missions,logs:value.logs,theme:value.theme};
+  }catch{
+    notify('Arquivo inválido. Selecione um JSON exportado pelo Grimoire.');
+    return;
+  }
+  if(hosted&&(syncBusy||syncConflict||!syncReady)){
+    notify('Sincronize os dados antes de importar.');
+    return;
+  }
+  if(hosted&&new Blob([JSON.stringify({revision:syncMeta.revision,state:backup})]).size>backupLimit){
+    notify('O backup excede o limite de 1 MB do servidor.');
+    return;
+  }
+  const completed=Object.values(backup.logs).reduce((count,entries)=>count+Object.keys(entries).length,0);
+  const destination=hosted?'neste dispositivo e no servidor':'neste dispositivo';
+  if(!confirm(`Restaurar ${backup.missions.length} missões e ${completed} registros de conclusão? Isso substitui os dados atuais ${destination}. Exporte os dados atuais primeiro se quiser guardá-los.`))return;
+  try{
+    localStorage.setItem(key,JSON.stringify(backup));
+  }catch{
+    notify('Não foi possível salvar o backup. Os dados atuais foram mantidos.');
+    return;
+  }
+  state=backup;
+  filter='Todos';
+  queueSync();
+  render();
+  notify('Backup importado.');
+}
+$('#backupInput').addEventListener('change',importBackup);
 const occurs=(m,date)=>{let d=dateOf(date).getDay();return m.repeat==='daily'||m.repeat==='weekday'&&d>=1&&d<=5||m.repeat==='sat'&&d===6||m.repeat==='once'&&date===m.date};
 const list=date=>state.missions.filter(m=>occurs(m,date)).sort((a,b)=>a.start.localeCompare(b.start));
 const log=date=>state.logs[date]||{};
@@ -184,9 +263,9 @@ function renderAchievements(){
  let progress=[['◇','Disciplina','Missões concluídas',rs.length,[10,25,50,100,250,500]],['▤','Erudito','Missões de estudo',rs.filter(r=>r.category==='Estudo').length,[5,15,30,60,120,250]],['◈','Inventor','Missões de projeto',rs.filter(r=>r.category==='Projeto').length,[5,10,25,50,100,200]]];
  return header('Conquistas','Sua coleção')+'<div class="section-head"><h2>Progressivas</h2></div>'+progress.map(([i,n,d,count,steps])=>{let grade=steps.filter(x=>count>=x).length,target=steps[Math.min(grade,5)];return '<div class="card achievement"><div class="m-icon">'+i+'</div><div class="achievement-body"><div class="row"><b>'+n+'</b><span class="achievement-grade">'+(grade?grades[grade-1]:'Sem grau')+'</span></div><p>'+d+'</p><div class="bar"><div style="width:'+Math.min(100,count/target*100)+'%"></div></div><div class="achievement-summary"><span>'+count+' / '+target+'</span><span>'+(grade===6?'Completa':'Próximo: '+grades[grade])+'</span></div></div></div>'}).join('')+'<div class="section-head"><h2>Únicas</h2><p>'+unique.filter(a=>a[3]).length+' / '+unique.length+'</p></div>'+unique.map(([i,n,d,open])=>'<div class="card achievement '+(open?'':'locked')+'"><div class="m-icon">'+i+'</div><div class="achievement-body"><b>'+n+'</b><p>'+d+'</p></div><div style="color:var(--gold)">'+(open?'✓':'○')+'</div></div>').join('')
 }
-function renderHistory(){let rs=records().sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at), ds=Array.from({length:7},(_,i)=>shift(today(),i-6)),max=Math.max(1,...ds.map(d=>stats(d).sp));return header('Histórico','Registro de progresso')+'<div class="stats"><div class="stat"><span>Missões</span><strong>'+rs.length+'</strong></div><div class="stat"><span>Dias ativos</span><strong>'+new Set(rs.map(e=>e.date)).size+'</strong></div><div class="stat"><span>Total</span><strong>'+total()+' <em>SP</em></strong></div></div><div class="card"><h3>Últimos 7 dias</h3><div class="sub">SP conquistados por dia</div><div class="chart">'+ds.map(d=>'<div class="chartcol"><b>'+stats(d).sp+'</b><div class="charttrack"><div style="height:'+stats(d).sp/max*100+'%"></div></div>'+days[dateOf(d).getDay()]+'</div>').join('')+'</div></div><div class="section-head"><h2>Atividades</h2><button class="secondary" data-action="export">Exportar</button></div><div class="card">'+(rs.length?rs.map(r=>'<div class="history-row"><div><b>'+escape(r.name)+'</b><br><small>'+dateOf(r.date).toLocaleDateString('pt-BR')+' · '+escape(r.category)+'</small></div><span class="reward">+'+r.sp+' SP</span></div>').join(''):'<div class="sub">As missões concluídas aparecerão aqui.</div>')+'</div>'}
+function renderHistory(){let rs=records().sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at), ds=Array.from({length:7},(_,i)=>shift(today(),i-6)),max=Math.max(1,...ds.map(d=>stats(d).sp));return header('Histórico','Registro de progresso')+'<div class="stats"><div class="stat"><span>Missões</span><strong>'+rs.length+'</strong></div><div class="stat"><span>Dias ativos</span><strong>'+new Set(rs.map(e=>e.date)).size+'</strong></div><div class="stat"><span>Total</span><strong>'+total()+' <em>SP</em></strong></div></div><div class="card"><h3>Últimos 7 dias</h3><div class="sub">SP conquistados por dia</div><div class="chart">'+ds.map(d=>'<div class="chartcol"><b>'+stats(d).sp+'</b><div class="charttrack"><div style="height:'+stats(d).sp/max*100+'%"></div></div>'+days[dateOf(d).getDay()]+'</div>').join('')+'</div></div><div class="section-head"><h2>Atividades</h2><div class="row"><button class="secondary" data-action="import">Importar</button><button class="secondary" data-action="export">Exportar</button></div></div><div class="card">'+(rs.length?rs.map(r=>'<div class="history-row"><div><b>'+escape(r.name)+'</b><br><small>'+dateOf(r.date).toLocaleDateString('pt-BR')+' · '+escape(r.category)+'</small></div><span class="reward">+'+r.sp+' SP</span></div>').join(''):'<div class="sub">As missões concluídas aparecerão aqui.</div>')+'</div>'}
 function render(animate=false){let previousPct=document.querySelector(".ring")?.style?.getPropertyValue("--pct");document.documentElement.dataset.theme=state.theme;document.querySelector('meta[name=theme-color]').content=state.theme==='dark'?'#171a1b':'#eeece6';$('.mobile-brand .iconbtn').textContent=state.theme==='dark'?'☾':'☀';renderNav();$('#view').innerHTML=({today:renderToday,missions:renderMissions,mastery:renderMastery,achievements:renderAchievements,history:renderHistory})[tab]()+syncMarkup();let view=$('#view');view.classList.remove('view-enter');if(animate){void view.offsetWidth;view.classList.add('view-enter')}else if(previousPct){let ring=document.querySelector('.ring');if(ring&&ring.style.getPropertyValue('--pct')!==previousPct){ring.style.setProperty('--from-pct',previousPct);ring.classList.add('progress-update')}}}
-document.addEventListener('click',e=>{let b=e.target.closest('button');if(!b)return;let d=b.dataset;if(d.tab){clearTimeout(toastTimer);$('#toast').classList.add('hide');tab=d.tab;if(tab==='today')selected=today();render(true);window.scrollTo(0,0);document.querySelector('.main')?.scrollTo?.(0,0)}else if(d.date){selected=d.date;render()}else if(d.filter){filter=d.filter;render()}else if(d.toggle){let m=state.missions.find(x=>x.id===d.toggle);if(!m||selected>today())return;state.logs[selected]??={};if(state.logs[selected][m.id]){delete state.logs[selected][m.id];notify('Missão reaberta')}else{state.logs[selected][m.id]={name:m.name,category:m.category,attribute:attributeOf(m),sp:m.sp,at:Date.now()};notify('+'+m.sp+' SP · missão concluída')}save();render();if(state.logs[selected][m.id])document.querySelector('[data-toggle="'+m.id+'"]')?.closest('.mission')?.classList.add('pulse')}else if(d.delete){let m=state.missions.find(x=>x.id===d.delete);if(m&&confirm('Remover "'+m.name+'" da rotina? O histórico será preservado.')){state.missions=state.missions.filter(x=>x.id!==m.id);save();render()}}else if(d.action==='theme'){state.theme=state.theme==='dark'?'light':'dark';persistLocal();render()}else if(d.action==='add'){$('#missionDialog').showModal()}else if(d.action==='close'){$('#missionDialog').close()}else if(d.action==='today'){selected=today();render()}else if(d.action==='sync'){void refreshRemote()}else if(d.action==='remote'){if(confirm('Descartar alterações locais pendentes e carregar o servidor? Exporte os dados antes.'))void refreshRemote(true)}else if(d.action==='login'){location.assign('/login')}else if(d.action==='logout'){if(syncMeta.dirty){notify('Sincronize ou exporte suas alterações antes de sair.');return}void fetch('/logout',{method:'POST',credentials:'same-origin'}).then(r=>{if(r.ok)location.assign('/login');else notify('Não foi possível sair')}).catch(()=>notify('Não foi possível sair'))}else if(d.action==='export'){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));a.download='grimoire-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);notify('Dados exportados')}});
+document.addEventListener('click',e=>{let b=e.target.closest('button');if(!b)return;let d=b.dataset;if(d.tab){clearTimeout(toastTimer);$('#toast').classList.add('hide');tab=d.tab;if(tab==='today')selected=today();render(true);window.scrollTo(0,0);document.querySelector('.main')?.scrollTo?.(0,0)}else if(d.date){selected=d.date;render()}else if(d.filter){filter=d.filter;render()}else if(d.toggle){let m=state.missions.find(x=>x.id===d.toggle);if(!m||selected>today())return;state.logs[selected]??={};if(state.logs[selected][m.id]){delete state.logs[selected][m.id];notify('Missão reaberta')}else{state.logs[selected][m.id]={name:m.name,category:m.category,attribute:attributeOf(m),sp:m.sp,at:Date.now()};notify('+'+m.sp+' SP · missão concluída')}save();render();if(state.logs[selected][m.id])document.querySelector('[data-toggle="'+m.id+'"]')?.closest('.mission')?.classList.add('pulse')}else if(d.delete){let m=state.missions.find(x=>x.id===d.delete);if(m&&confirm('Remover "'+m.name+'" da rotina? O histórico será preservado.')){state.missions=state.missions.filter(x=>x.id!==m.id);save();render()}}else if(d.action==='theme'){state.theme=state.theme==='dark'?'light':'dark';persistLocal();render()}else if(d.action==='add'){$('#missionDialog').showModal()}else if(d.action==='close'){$('#missionDialog').close()}else if(d.action==='today'){selected=today();render()}else if(d.action==='sync'){void refreshRemote()}else if(d.action==='remote'){if(confirm('Descartar alterações locais pendentes e carregar o servidor? Exporte os dados antes.'))void refreshRemote(true)}else if(d.action==='login'){location.assign('/login')}else if(d.action==='logout'){if(syncMeta.dirty){notify('Sincronize ou exporte suas alterações antes de sair.');return}void fetch('/logout',{method:'POST',credentials:'same-origin'}).then(r=>{if(r.ok)location.assign('/login');else notify('Não foi possível sair')}).catch(()=>notify('Não foi possível sair'))}else if(d.action==='import'){$('#backupInput').click()}else if(d.action==='export'){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));a.download='grimoire-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);notify('Dados exportados')}});
 $('#missionForm').addEventListener('submit',e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));if(!f.name.trim()||f.end<=f.start){notify('Informe o nome e um horário final posterior ao início.');return}state.missions.push({...f,name:f.name.trim(),id:globalThis.crypto?.randomUUID?.()||Date.now().toString(36),sp:Number(f.sp),date:today(),attribute:f.attribute==='auto'?defaultAttribute[f.category]:f.attribute});save();e.target.reset();$('#missionDialog').close();render();notify('Missão adicionada')});render(true);if(hosted){void refreshRemote();window.addEventListener('online',()=>void refreshRemote());window.addEventListener('focus',()=>void refreshRemote());document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshRemote()})}else if(typeof navigator!=='undefined'&&'serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator.serviceWorker.register('./sw.js').catch(()=>{})}
 })();
 </script></body></html>
