@@ -61,9 +61,9 @@ test('hosted browser sync across two isolated clients',async()=>{
  const browser=await chromium.launch({headless:true});
  try {
   async function login(){
-   let page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});let errors=[];page.on('pageerror',e=>errors.push(e.message));
+   let page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});let errors=[],navigation=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text())});page.on('response',r=>{if(r.url().startsWith(origin)&&r.request().isNavigationRequest())navigation.push([r.status(),new URL(r.url()).pathname])});
    await page.goto(origin);await page.locator('[name=password]').fill(password);await page.getByRole('button',{name:'Entrar'}).click();
-   await page.locator('.hero').waitFor();return {page,errors};
+   try{await page.locator('.hero').waitFor({timeout:10000})}catch(e){throw new Error('Hosted login did not render: '+JSON.stringify({navigation,errors,body:(await page.locator('body').innerText()).slice(0,800)}),{cause:e})}return {page,errors};
   }
   const first=await login();await first.page.getByText('Servidor conectado · vazio',{exact:true}).waitFor();
   if(!await first.page.locator('[data-toggle]:enabled').count())await first.page.locator('.day').first().click();
