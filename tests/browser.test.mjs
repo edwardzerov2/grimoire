@@ -37,12 +37,13 @@ test('responsive layout, navigation, missions, radar, themes and history',async(
    assert(!overlaps);
    await page.locator('.main').evaluate(e=>e.scrollTop=0);
    assert(await page.locator('.day').first().isVisible());
+   if(width<=390&&await page.locator('.mission').count()>=2){let visible=await page.locator('.mission').evaluateAll((items,navY)=>items.filter(m=>m.getBoundingClientRect().bottom<=navY).length,before.y);assert(visible>=2,'At least two full missions should fit above mobile navigation');}
   }
   // Choose a past/current weekday so deterministic completion is enabled even on weekends.
   const completion=page.locator('[data-toggle]:enabled').first();
   if(!await completion.count())await page.locator('.day').first().click();
   const check=page.locator('[data-toggle]:enabled').first();await check.click();assert.equal(await page.locator('.mission.done').count(),1);
-  await nav.locator('[data-tab=mastery]').click();assert.equal(await page.locator('.attribute').count(),8);assert(await page.locator('.radar-chart').isVisible());await page.screenshot({path:'test-results/mastery-'+width+'.png'});
+  await nav.locator('[data-tab=mastery]').click();assert(await page.locator('#toast').isHidden());assert.equal(await page.locator('.attribute').count(),8);assert(await page.locator('.radar-chart').isVisible());await page.screenshot({path:'test-results/mastery-'+width+'.png'});
   await nav.locator('[data-tab=achievements]').click();assert(await page.getByText('Primeira transmutação').isVisible());
   await nav.locator('[data-tab=history]').click();assert.equal(await page.locator('.history-row').count(),1);
   const theme=page.locator(mobile?'.mobile-brand [data-action=theme]':'.top [data-action=theme]');await theme.click();assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
