@@ -13,3 +13,10 @@ Copie os arquivos desta pasta para a raiz de um repositório. Nas configuraçõe
 
 ## Dados e limites
 O protótipo usa localStorage por navegador/origem. A rotina inicial contém apenas dados fictícios editáveis (remova e crie missões). SP, XP e ranks são regras provisórias exclusivas da demonstração visual, não substituem as regras documentadas em DESIGN.md e ARCHITECTURE.md: 10 XP/SP; High Rank a partir de 1.000 XP, Master a partir de 5.000 XP. Sem gasto de SP nesta versão. O histórico de missões removidas é preservado. A exportação gera JSON; importação, autenticação, servidor, sincronização, PWA instalável e notificações ainda não foram implementados. Não use para dados pessoais sensíveis em dispositivo compartilhado. Nenhum dado é enviado ao GitHub. O armazenamento pode ser apagado pelo navegador.
+
+## Interface v0.2
+- Navegação inferior fixa em sua própria linha de layout no mobile; apenas o conteúdo principal rola.
+- A aba Maestria mostra o octógono dos oito atributos G.R.I.M.O.I.R.E., com escala e valores reais da demonstração. Cada missão registra um atributo principal; os registros antigos usam a categoria como fallback. O XP de atributo equivale provisoriamente aos SP da missão, sem alterar os critérios definitivos de DESIGN.md.
+- Aba Conquistas independente, com exemplos de conquistas únicas e seis graus progressivos.
+- Transições entre abas, conclusão de missão, preenchimento do gráfico e barras, com respeito a prefers-reduced-motion.
+- Teste de lógica sem dependências: `node tests/web-prototype-smoke.cjs`. O teste usa uma simulação de DOM, não substitui a verificação visual em navegador móvel.
