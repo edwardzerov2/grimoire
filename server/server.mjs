@@ -14,7 +14,17 @@ const timeOk=x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);
 const rewardOk=x=>Number.isInteger(x)&&x>=1&&x<=100;
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const nameOk=x=>typeof x==='string'&&x.trim().length>0&&x.length<=65;
+const achievementSizes={first:1,ascension:1,magnum:1,discipline:6,scholar:6,inventor:6};
+function validAchievement(entry,size){
+  return record(entry)&&nameOk(entry.name)&&Array.isArray(entry.targets)&&entry.targets.length===size&&
+    entry.targets.every((n,i)=>Number.isSafeInteger(n)&&n>=1&&n<=999999999&&(i===0||n>entry.targets[i-1]));
+}
+function validAchievements(value){
+  return record(value)&&Object.entries(value).every(([id,entry])=>
+    Object.hasOwn(achievementSizes,id)&&validAchievement(entry,achievementSizes[id]));
+}
 export function validState(s){
+ if(s?.achievementEdits!==undefined&&!validAchievements(s.achievementEdits))return false;
  if(!record(s)||!Array.isArray(s.missions)||s.missions.length>300||!record(s.logs)||!['dark','light'].includes(s.theme))return false;
  const ids=new Set();
  for(const m of s.missions){

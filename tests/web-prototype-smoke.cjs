@@ -7,6 +7,9 @@ const elems=new Map(),handlers={},store={};
 const get=s=>{if(!elems.has(s))elems.set(s,{innerHTML:'',textContent:'',dataset:{},classList:{add(){},remove(){}},style:{getPropertyValue(){return ''},setProperty(){}},closest(){return this},addEventListener(n,f){handlers[s+':'+n]=f},showModal(){},close(){}});return elems.get(s)};
 let allowRestore=true;
 const context={document:{querySelector:get,documentElement:get('html'),addEventListener(n,f){handlers[n]=f}},window:{scrollTo(){}},localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>store[k]=v},console,Date,Math,JSON,setTimeout:()=>0,clearTimeout(){},globalThis:{},confirm:()=>allowRestore};
+context.FormData=class {
+  constructor(form){return Object.entries(form.elements).map(([name,field])=>[name,field.value]);}
+};
 vm.createContext(context);vm.runInContext(code,context);
 assert(get('#view').innerHTML.includes('Low Rank'));
 const click=dataset=>handlers.click({target:{closest:()=>({dataset})}});
@@ -57,6 +60,37 @@ async function testBackupRestore(){
   assert(get('#view').innerHTML.includes('Planejar o dia'));
   assert(get('#view').innerHTML.includes('data-action="import"'));
   assert.equal(get('html').dataset.theme,'light');
-  console.log('PASS: backup validation, cancel, storage failure, and restore');
+  const missionForm=get('#missionForm');
+  missionForm.elements=Object.fromEntries(['name','category','sp','start','end','repeat','attribute'].map(name=>[name,{value:''}]));
+  missionForm.reset=()=>{};
+  missionForm.querySelector=()=>({textContent:''});
+  click({editMission:'wake'});
+  assert.equal(missionForm.elements.name.value,'Backup Planejar o dia');
+  missionForm.elements.name.value='Planejar a semana';
+  missionForm.elements.sp.value='15';
+  handlers['#missionForm:submit']({preventDefault(){},target:missionForm});
+  let edited=JSON.parse(store['grimoire-prototype-v1']);
+  assert.equal(edited.missions.length,replacement.missions.length);
+  assert.equal(edited.missions.find(m=>m.id==='wake').name,'Planejar a semana');
+  assert.equal(edited.missions.find(m=>m.id==='wake').sp,15);
+  assert.deepStrictEqual(edited.logs,replacement.logs);
+  const achievementForm=get('#achievementForm');
+  achievementForm.elements={name:{value:''},targets:{value:''}};
+  click({editAchievement:'discipline'});
+  assert.equal(achievementForm.elements.name.value,'Disciplina');
+  achievementForm.elements.name.value='Constância';
+  achievementForm.elements.targets.value='1,2,3,4,5,5';
+  handlers['#achievementForm:submit']({preventDefault(){},currentTarget:achievementForm});
+  assert.equal(JSON.parse(store['grimoire-prototype-v1']).achievementEdits,undefined);
+  achievementForm.elements.targets.value='1,2,3,4,5,6';
+  handlers['#achievementForm:submit']({preventDefault(){},currentTarget:achievementForm});
+  edited=JSON.parse(store['grimoire-prototype-v1']);
+  assert.deepStrictEqual(edited.achievementEdits.discipline,{name:'Constância',targets:[1,2,3,4,5,6]});
+  click({tab:'achievements'});
+  assert(get('#view').innerHTML.includes('Constância'));
+  assert(get('#view').innerHTML.includes('Bronze'));
+  await selectBackup(JSON.stringify(edited));
+  assert.deepStrictEqual(JSON.parse(store['grimoire-prototype-v1']),edited);
+  console.log('PASS: restore, mission editing, preserved history, and achievement settings');
 }
 testBackupRestore().catch(error=>{console.error(error);process.exitCode=1});
