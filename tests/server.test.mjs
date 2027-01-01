@@ -32,3 +32,32 @@ test('authenticated persistence, origin validation, concurrent updates, logout a
  await stop();base=await start();assert.equal((await get(base,cookie)).status,401);const next=await login(base);assert.deepEqual(await (await get(base,next)).json(),{revision:1,state});
  }finally{await stop();rmSync(dir,{recursive:true,force:true})}
 });
+
+test('LAN login accepts matching private HTTP hosts only when enabled',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'grimoire-lan-'));
+ const server=createServer({password,origin,database:join(dir,'lan.sqlite'),lan:true});
+ server.listen(0,'127.0.0.1');
+ await once(server,'listening');
+ const address='http://127.0.0.1:'+server.address().port+'/login';
+ async function login(host,from){
+  const {request}=await import('node:http');
+  return new Promise((resolve,reject)=>{
+   const body=new URLSearchParams({password}).toString();
+   const req=request(address,{method:'POST',headers:{Host:host,Origin:from,'Content-Type':'application/x-www-form-urlencoded','Content-Length':Buffer.byteLength(body)}},res=>{
+    res.resume();
+    res.on('end',()=>resolve(res.statusCode));
+   });
+   req.on('error',reject);
+   req.end(body);
+  });
+ }
+ try{
+  assert.equal(await login('192.168.1.20:10299','http://192.168.1.20:10299'),303);
+  assert.equal(await login('192.168.1.20:10299','http://192.168.1.21:10299'),403);
+  assert.equal(await login('203.0.113.5:10299','http://203.0.113.5:10299'),403);
+ }finally{
+  server.close();
+  await once(server,'close');
+  rmSync(dir,{recursive:true,force:true});
+ }
+});

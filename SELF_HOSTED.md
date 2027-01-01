@@ -26,7 +26,7 @@ No Debian do Droidspaces, com Docker Compose disponível:
 curl -fsSL https://edwardzerov2.github.io/grimoire/install.sh | sh
 ```
 
-A instalação usa `~/.local/share/grimoire-server` por padrão, cria uma senha em `.env` e publica apenas em `127.0.0.1:10299`. Para o Cloudflare Tunnel, aponte o serviço para `http://127.0.0.1:10299` no ambiente em que o Docker roda. Coloque a URL HTTPS pública exata em `GRIMOIRE_ORIGIN` no `.env` e rode novamente o instalador para aplicar. Reinstalar preserva o `.env` e o volume SQLite.
+A instalação usa `~/.local/share/grimoire-server` por padrão, cria uma senha em `.env` e publica em `0.0.0.0:10299`. No navegador do celular, use `http://IP-DO-HOST:10299` em uma rede local confiável. O modo LAN aceita origens HTTP em endereços IPv4 privados que correspondem ao host solicitado. Para limitar ao próprio host, configure `GRIMOIRE_BIND_ADDRESS=127.0.0.1` e `GRIMOIRE_LAN=0` no `.env`. Para o Cloudflare Tunnel, aponte o serviço para `http://127.0.0.1:10299` no ambiente em que o Docker roda. Coloque a URL HTTPS pública exata em `GRIMOIRE_ORIGIN` no `.env` e rode novamente o instalador para aplicar. Reinstalar preserva o `.env` e o volume SQLite.
 
 ## Without Docker (local development)
 

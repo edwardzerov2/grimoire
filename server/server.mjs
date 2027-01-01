@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {isIPv4} from 'node:net';
 import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {readFileSync,mkdirSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
@@ -42,7 +43,7 @@ const hash=s=>createHash('sha256').update(s).digest();
 const equal=(a,b)=>{let aa=Buffer.from(a),bb=Buffer.from(b);return aa.length===bb.length&&timingSafeEqual(aa,bb)};
 function body(req,max=1024*1024){return new Promise((res,rej)=>{let size=0,parts=[],rejected=false;req.on('data',chunk=>{if(rejected)return;size+=chunk.length;if(size>max){rejected=true;rej(Object.assign(new Error('too large'),{status:413}));return}parts.push(chunk)});req.on('end',()=>{if(!rejected)res(Buffer.concat(parts).toString('utf8'))});req.on('error',rej)})}
 const loginHtml=(error='')=>`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#16181c"><title>Grimoire — Entrar</title><style>body{background:#16181c;color:#c8ccd4;font:16px system-ui;display:grid;place-items:center;min-height:100dvh;margin:0;padding:20px;box-sizing:border-box}form{width:min(100%,360px);box-sizing:border-box;background:#1c1e23;border:1px solid #353c3b;border-radius:16px;padding:28px}h1{font:32px Georgia;color:#c0c4cc;margin:0 0 8px}p{color:#959ba7;font-size:14px}label{display:block;font-size:14px;margin-top:25px}input,button{box-sizing:border-box;width:100%;margin-top:8px;border-radius:8px;min-height:48px;padding:10px;font:inherit}input{background:#16181c;color:#c8ccd4;border:1px solid #626a65}button{background:#c0c4cc;color:#16181c;font-weight:bold;border:none;margin-top:18px}strong{color:#e6ae87;font-size:14px}</style><form method="post" action="/login"><h1>☉ Grimoire</h1><p>Seu grimório pessoal · acesso privado</p>${error?'<strong role="alert">'+error+'</strong>':''}<label>Senha do servidor<input name="password" type="password" autocomplete="current-password" required autofocus maxlength="512"></label><button>Entrar</button></form></html>`;
-export function createServer({password,origin,database=resolve(root,'data/grimoire.sqlite'),sessionSecret=randomBytes(32)}){
+export function createServer({password,origin,database=resolve(root,'data/grimoire.sqlite'),sessionSecret=randomBytes(32),lan=false}){
  if(typeof password!=='string'||password.length<16||password.length>512)throw new Error('GRIMOIRE_PASSWORD deve ter entre 16 e 512 caracteres.');
  let url=new URL(origin);if(url.origin!==origin||!['http:','https:'].includes(url.protocol)||(url.protocol==='http:'&&!['localhost','127.0.0.1','[::1]'].includes(url.hostname)))throw new Error('GRIMOIRE_ORIGIN deve ser HTTPS ou HTTP loopback, sem barra final.');
  mkdirSync(dirname(database),{recursive:true,mode:0o700});let db=new DatabaseSync(database);
@@ -51,6 +52,18 @@ export function createServer({password,origin,database=resolve(root,'data/grimoi
  const raw=readFileSync(resolve(root,'index.html'),'utf8').replace('<html lang="pt-BR">','<html lang="pt-BR" data-hosted="true">');
  const inline=raw.match(/<script>([\s\S]*?)<\/script>/)[1];const scriptHash=createHash('sha256').update(inline).digest('base64');
  const files=new Map([['/manifest.webmanifest','application/manifest+json'],['/icon-192.png','image/png'],['/icon-512.png','image/png']]);
+ function acceptsOrigin(req){
+  const supplied=req.headers.origin;
+  if(supplied===origin)return true;
+  if(!lan||url.protocol!=='http:'||typeof supplied!=='string'||!req.headers.host)return false;
+  try{
+   const candidate=new URL(supplied);
+   if(candidate.protocol!=='http:'||candidate.origin!==supplied||candidate.host!==req.headers.host||
+      !isIPv4(candidate.hostname))return false;
+   const [first,second]=candidate.hostname.split('.').map(Number);
+   return first===10||(first===172&&second>=16&&second<=31)||(first===192&&second===168);
+  }catch{return false}
+ }
  const cookieName=url.protocol==='https:'?'__Host-grimoire':'grimoire';const cookieFlags='; Path=/; HttpOnly; SameSite=Strict'+(url.protocol==='https:'?'; Secure':'');
  const sign=value=>createHmac('sha256',sessionSecret).update(value).digest('base64url');
  const sessions=new Map();const session=()=>{let now=Date.now();for(const [token,expiry] of sessions)if(expiry<=now)sessions.delete(token);let expiry=now+7*86400000,value=String(expiry)+'.'+randomBytes(24).toString('base64url'),token=value+'.'+sign(value);sessions.set(token,expiry);return token};
@@ -64,7 +77,7 @@ export function createServer({password,origin,database=resolve(root,'data/grimoi
    if(req.method==='GET'&&path==='/health')return send(res,200,{status:'ok'});
    if(req.method==='GET'&&files.has(path))return send(res,200,readFileSync(resolve(root,path.slice(1))),files.get(path));
    if(req.method==='GET'&&path==='/login')return send(res,200,loginHtml(),'text/html; charset=utf-8');
-   if(req.method==='POST'&&req.headers.origin!==origin||req.method==='PUT'&&req.headers.origin!==origin)return send(res,403,{error:'origin'});
+   if(['POST','PUT'].includes(req.method)&&!acceptsOrigin(req))return send(res,403,{error:'origin'});
    if(req.method==='POST'&&path==='/login'){
     if(!String(req.headers['content-type']).startsWith('application/x-www-form-urlencoded'))return send(res,415,{error:'content type'});
     let ip=req.socket.remoteAddress||'unknown',now=Date.now(),attempt=attempts.get(ip);
@@ -95,7 +108,7 @@ export function createServer({password,origin,database=resolve(root,'data/grimoi
  server.requestTimeout=15000;server.headersTimeout=10000;server.on('close',()=>db.close());return server;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
- let server=createServer({password:process.env.GRIMOIRE_PASSWORD,origin:process.env.GRIMOIRE_ORIGIN||'http://127.0.0.1:8080',database:process.env.GRIMOIRE_DB||resolve(root,'data/grimoire.sqlite')});
+ let server=createServer({password:process.env.GRIMOIRE_PASSWORD,lan:process.env.GRIMOIRE_LAN==='1',origin:process.env.GRIMOIRE_ORIGIN||'http://127.0.0.1:8080',database:process.env.GRIMOIRE_DB||resolve(root,'data/grimoire.sqlite')});
  server.listen(Number(process.env.PORT||8080),process.env.HOST||'127.0.0.1',()=>console.log('Grimoire listening on port '+server.address().port));
  for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>server.close(()=>process.exit(0)));
 }

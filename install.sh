@@ -54,6 +54,12 @@ install_grimoire() {
             printf 'GRIMOIRE_PASSWORD=%s\nGRIMOIRE_ORIGIN=http://127.0.0.1:10299\nGRIMOIRE_PORT=10299\n' "$password" > .env
         )
     fi
+    if ! grep -q '^GRIMOIRE_BIND_ADDRESS=' .env; then
+        printf '\nGRIMOIRE_BIND_ADDRESS=0.0.0.0\n' >> .env
+    fi
+    if ! grep -q '^GRIMOIRE_LAN=' .env; then
+        printf '\nGRIMOIRE_LAN=1\n' >> .env
+    fi
     printf '.env\n' > .dockerignore
     printf '%s\n' '[3/4] Construindo a imagem Docker. A primeira execução pode baixar o Node.js...'
     docker compose --progress plain --env-file .env build
@@ -65,6 +71,6 @@ install_grimoire() {
         return 1
     fi
     printf 'Grimoire instalado em %s\n' "$PWD"
-    printf '%s\n' 'A instalação nova usa http://127.0.0.1:10299. A senha está no arquivo .env.'
+    printf '%s\n' 'Abra http://IP-DO-HOST:10299 pela rede local. A senha está no arquivo .env.'
 }
 install_grimoire
