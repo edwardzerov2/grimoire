@@ -21,3 +21,6 @@ Do not commit workspace identifiers, personal schedules, health information, liv
 
 ## Status
 Prototype under development. The Notion databases and formulas are established; recurring template schedules, transaction safeguards and formula runtime verification remain open.
+
+## Web prototype (experimental)
+The static demo is available through GitHub Pages. For the self-hosted server, Android and Linux clients, see [Self-hosted setup](SELF_HOSTED.md). The web scoring and synchronization are prototypes and do not replace the documented design rules.

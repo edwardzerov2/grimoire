@@ -20,3 +20,6 @@ O protótipo usa localStorage por navegador/origem. A rotina inicial contém ape
 - Aba Conquistas independente, com exemplos de conquistas únicas e seis graus progressivos.
 - Transições entre abas, conclusão de missão, preenchimento do gráfico e barras, com respeito a prefers-reduced-motion.
 - Teste de lógica sem dependências: `node tests/web-prototype-smoke.cjs`. O teste usa uma simulação de DOM, não substitui a verificação visual em navegador móvel.
+
+## v0.3
+Mobile touch targets and calendar layout refined. GitHub Pages supports an installable shell; the optional self-hosted server, ARM64 container and client prototypes are documented in [SELF_HOSTED.md](SELF_HOSTED.md). The current state is synchronized using optimistic revisions; no automatic merge or import yet.
