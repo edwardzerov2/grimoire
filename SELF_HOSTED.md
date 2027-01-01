@@ -18,6 +18,16 @@ Default port mapping: `127.0.0.1:10201 → container:8080`. For local tests, use
 
 Data is kept in a named Docker volume `grimoire-data`. Preserve it when recreating containers. Back up SQLite using a consistent snapshot or stop the service first before copying the database and its sidecars. Never commit the volume, exports or .env. Restarting the process invalidates login sessions but keeps the database. It is a single-user prototype; not a hardened multi-tenant service.
 
+## Instalação via curl no celular
+
+No Debian do Droidspaces, com Docker Compose disponível:
+
+```sh
+curl -fsSL https://edwardzerov2.github.io/grimoire/install.sh | sh
+```
+
+A instalação usa `~/.local/share/grimoire-server` por padrão, cria uma senha em `.env` e publica apenas em `127.0.0.1:10299`. Para o Cloudflare Tunnel, aponte o serviço para `http://127.0.0.1:10299` no ambiente em que o Docker roda. Coloque a URL HTTPS pública exata em `GRIMOIRE_ORIGIN` no `.env` e rode novamente o instalador para aplicar. Reinstalar preserva o `.env` e o volume SQLite.
+
 ## Without Docker (local development)
 
 ```sh

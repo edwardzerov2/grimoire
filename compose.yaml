@@ -6,7 +6,7 @@ services:
       GRIMOIRE_PASSWORD: ${GRIMOIRE_PASSWORD:?defina uma senha longa no arquivo .env}
       GRIMOIRE_ORIGIN: ${GRIMOIRE_ORIGIN:?defina a origem HTTPS ou HTTP loopback}
     ports:
-      - "127.0.0.1:10201:8080"
+      - "127.0.0.1:${GRIMOIRE_PORT:-10201}:8080"
     volumes:
       - grimoire-data:/data
     read_only: true
