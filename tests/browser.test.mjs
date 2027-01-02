@@ -47,7 +47,12 @@ test('responsive layout, navigation, missions, radar, themes and history',async(
   await nav.locator('[data-tab=achievements]').click();assert(await page.getByText('Primeira transmutação').isVisible());
   await nav.locator('[data-tab=history]').click();assert.equal(await page.locator('.history-row').count(),1);
   const theme=page.locator(mobile?'.mobile-brand [data-action=theme]':'.top [data-action=theme]');await theme.click();assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
-  await nav.locator('[data-tab=missions]').click();await page.locator('[data-action=add]').click();await page.locator('[name=name]').fill('Nova missão de teste');await page.locator('button[type=submit]').click();assert(await page.getByText('Nova missão de teste',{exact:true}).isVisible());
+  await nav.locator('[data-tab=missions]').click();
+  await page.locator('[data-action=add]').click();
+  const missionForm=page.locator('#missionForm');
+  await missionForm.locator('[name=name]').fill('Nova missão de teste');
+  await missionForm.locator('button[type=submit]').click();
+  assert(await page.getByText('Nova missão de teste',{exact:true}).isVisible());
   await page.reload();await nav.locator('[data-tab=missions]').click();assert(await page.getByText('Nova missão de teste',{exact:true}).isVisible());
   assert.deepEqual(errors,[]);await page.close();
  }
